@@ -1,0 +1,15 @@
+# Dependencies
+node_modules/
+
+# Environment variables (credentials)
+.env
+.env.local
+.env.*.local
+
+# Playwright output
+playwright-report/
+test-results/
+.playwright/
+
+# OS
+.DS_Store
