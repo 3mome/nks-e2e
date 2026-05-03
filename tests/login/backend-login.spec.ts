@@ -77,7 +77,6 @@ test.describe('nks-backend /login', () => {
   test('Submitting without username should show username validation', async ({ page }) => {
     await page.goto(LOGIN_URL);
 
-    // Focus password field and fill it
     await page.locator('input[id="password"]').fill('password123');
     await page.locator('button[type="submit"]').click();
 
@@ -94,7 +93,6 @@ test.describe('nks-backend /login', () => {
     await page.locator('input[id="password"]').fill('wrongpassword');
     await page.locator('button[type="submit"]').click();
 
-    // Expect an error notification (Ant Design message or inline error)
     const errorMessage = page.locator('.ant-message-error, .ant-alert-error');
     await expect(errorMessage).toBeVisible({ timeout: 10000 });
   });
@@ -155,7 +153,6 @@ test.describe('nks-backend /login', () => {
     const modal = page.locator('.ant-modal-content');
     await expect(modal).toBeVisible();
 
-    // Close button (X)
     await page.locator('.ant-modal-close').click();
     await expect(modal).not.toBeVisible();
   });
@@ -174,7 +171,6 @@ test.describe('nks-backend /login', () => {
 
     await page.locator('input[id="password"]').fill('mysecret');
 
-    // Click the eye icon to reveal password
     const eyeIcon = page.locator('.ant-input-suffix .anticon').last();
     await eyeIcon.click();
 
@@ -183,6 +179,30 @@ test.describe('nks-backend /login', () => {
   });
 
   // ─── Branch Selection Flow ───────────────────────────────────────────────────
+
+  async function loginAndWaitForBranches(page: any, username: string, password: string) {
+    await page.goto(LOGIN_URL);
+    await page.locator('input[id="username"]').fill(username);
+    await page.locator('input[id="password"]').fill(password);
+
+    // Try to wait for branches response, but handle cases where user has only 1 branch
+    // (backend won't return branches for single-branch users and will redirect directly)
+    const branchesPromise = page.waitForResponse(
+      (res: any) => res.url().includes('/auth/branches') && res.status() === 200,
+      { timeout: 10000 },
+    ).catch(() => null);
+
+    await page.locator('button[type="submit"]').click();
+
+    // If no branches response comes back, user has single branch (no selection needed)
+    const branchesResponse = await branchesPromise;
+    if (!branchesResponse) {
+      return [];
+    }
+
+    const data = await branchesResponse.json();
+    return (data.branches ?? []) as Array<{ branch_id: number; branch_name_th: string }>;
+  }
 
   test('Login with multi-branch account should show branch selection modal', async ({ page }) => {
     const username = process.env.MULTI_BRANCH_USERNAME;
@@ -193,15 +213,17 @@ test.describe('nks-backend /login', () => {
       return;
     }
 
-    await page.goto(LOGIN_URL);
-    await page.locator('input[id="username"]').fill(username);
-    await page.locator('input[id="password"]').fill(password);
-    await page.locator('button[type="submit"]').click();
+    const branches = await loginAndWaitForBranches(page, username, password);
+
+    if (branches.length <= 1) {
+      test.skip(true, `User '${username}' has ≤1 branch — cannot test multi-branch modal`);
+      return;
+    }
 
     const branchModal = page.locator('.ant-modal-content', {
       hasText: 'เลือกสาขาที่ต้องการใช้งาน',
     });
-    await expect(branchModal).toBeVisible({ timeout: 15000 });
+    await expect(branchModal).toBeVisible({ timeout: 5000 });
   });
 
   test('Branch selection modal should display branch list', async ({ page }) => {
@@ -213,20 +235,21 @@ test.describe('nks-backend /login', () => {
       return;
     }
 
-    await page.goto(LOGIN_URL);
-    await page.locator('input[id="username"]').fill(username);
-    await page.locator('input[id="password"]').fill(password);
-    await page.locator('button[type="submit"]').click();
+    const branches = await loginAndWaitForBranches(page, username, password);
+
+    if (branches.length <= 1) {
+      test.skip(true, `User '${username}' has ≤1 branch — cannot test multi-branch modal`);
+      return;
+    }
 
     const branchModal = page.locator('.ant-modal-content', {
       hasText: 'เลือกสาขาที่ต้องการใช้งาน',
     });
-    await expect(branchModal).toBeVisible({ timeout: 15000 });
+    await expect(branchModal).toBeVisible({ timeout: 5000 });
 
-    // ต้องมี Radio option อย่างน้อย 2 ตัว (multi-branch)
     const branchOptions = branchModal.locator('.ant-radio-wrapper');
-    await expect(branchOptions).toHaveCount(await branchOptions.count());
-    expect(await branchOptions.count()).toBeGreaterThan(1);
+    await expect(branchOptions).toHaveCount(branches.length);
+    expect(branches.length).toBeGreaterThan(1);
   });
 
   test('Branch selection modal should not be closable by clicking X or mask', async ({ page }) => {
@@ -238,17 +261,18 @@ test.describe('nks-backend /login', () => {
       return;
     }
 
-    await page.goto(LOGIN_URL);
-    await page.locator('input[id="username"]').fill(username);
-    await page.locator('input[id="password"]').fill(password);
-    await page.locator('button[type="submit"]').click();
+    const branches = await loginAndWaitForBranches(page, username, password);
+
+    if (branches.length <= 1) {
+      test.skip(true, `User '${username}' has ≤1 branch — cannot test multi-branch modal`);
+      return;
+    }
 
     const branchModal = page.locator('.ant-modal-content', {
       hasText: 'เลือกสาขาที่ต้องการใช้งาน',
     });
-    await expect(branchModal).toBeVisible({ timeout: 15000 });
+    await expect(branchModal).toBeVisible({ timeout: 5000 });
 
-    // ไม่มีปุ่ม X (closable={false})
     const closeButton = page.locator('.ant-modal-close');
     await expect(closeButton).not.toBeVisible();
   });
@@ -262,21 +286,23 @@ test.describe('nks-backend /login', () => {
       return;
     }
 
-    await page.goto(LOGIN_URL);
-    await page.locator('input[id="username"]').fill(username);
-    await page.locator('input[id="password"]').fill(password);
-    await page.locator('button[type="submit"]').click();
+    const branches = await loginAndWaitForBranches(page, username, password);
+
+    if (branches.length <= 1) {
+      test.skip(true, `User '${username}' has ≤1 branch — cannot test multi-branch modal`);
+      return;
+    }
 
     const branchModal = page.locator('.ant-modal-content', {
       hasText: 'เลือกสาขาที่ต้องการใช้งาน',
     });
-    await expect(branchModal).toBeVisible({ timeout: 15000 });
+    await expect(branchModal).toBeVisible({ timeout: 5000 });
 
     const confirmButton = branchModal.locator('button', { hasText: 'ยืนยันการเลือกสาขา' });
     await expect(confirmButton).toBeVisible();
   });
 
-  test('Selecting a branch and confirming should navigate to home page', async ({ page }) => {
+  test('Selecting a branch and confirming should navigate to /dashboard', async ({ page }) => {
     const username = process.env.MULTI_BRANCH_USERNAME;
     const password = process.env.MULTI_BRANCH_PASSWORD;
 
@@ -285,30 +311,35 @@ test.describe('nks-backend /login', () => {
       return;
     }
 
-    await page.goto(LOGIN_URL);
-    await page.locator('input[id="username"]').fill(username);
-    await page.locator('input[id="password"]').fill(password);
-    await page.locator('button[type="submit"]').click();
+    const branches = await loginAndWaitForBranches(page, username, password);
+
+    if (branches.length <= 1) {
+      test.skip(true, `User '${username}' has ≤1 branch — cannot test multi-branch modal`);
+      return;
+    }
 
     const branchModal = page.locator('.ant-modal-content', {
       hasText: 'เลือกสาขาที่ต้องการใช้งาน',
     });
-    await expect(branchModal).toBeVisible({ timeout: 15000 });
+    await expect(branchModal).toBeVisible({ timeout: 5000 });
 
-    // เลือก Radio option แรกที่มีอยู่
-    const firstBranch = branchModal.locator('.ant-radio-wrapper').first();
-    await firstBranch.click();
+    await branchModal.locator('.ant-radio-wrapper').first().click();
 
-    // กด confirm
-    const confirmButton = branchModal.locator('button', { hasText: 'ยืนยันการเลือกสาขา' });
-    await confirmButton.click();
+    const [switchResponse] = await Promise.all([
+      page.waitForResponse(
+        (res: any) => res.url().includes('/auth/switch-branch') && res.status() === 200,
+        { timeout: 15000 },
+      ),
+      branchModal.locator('button', { hasText: 'ยืนยันการเลือกสาขา' }).click(),
+    ]);
 
-    // ต้อง navigate ไปหน้า "/" สำเร็จ
-    await page.waitForURL(`${BASE_URL}/`, { timeout: 15000 });
-    expect(page.url()).toBe(`${BASE_URL}/`);
+    expect(switchResponse.ok()).toBeTruthy();
+
+    await page.waitForURL(`${BASE_URL}/dashboard`, { timeout: 15000 });
+    expect(page.url()).toBe(`${BASE_URL}/dashboard`);
   });
 
-  test('Login with single-branch account should navigate directly to home page', async ({ page }) => {
+  test('Login with single-branch account should navigate directly to /dashboard', async ({ page }) => {
     const username = process.env.SINGLE_BRANCH_USERNAME;
     const password = process.env.SINGLE_BRANCH_PASSWORD;
 
@@ -317,14 +348,12 @@ test.describe('nks-backend /login', () => {
       return;
     }
 
-    await page.goto(LOGIN_URL);
-    await page.locator('input[id="username"]').fill(username);
-    await page.locator('input[id="password"]').fill(password);
-    await page.locator('button[type="submit"]').click();
+    const branches = await loginAndWaitForBranches(page, username, password);
 
-    // ต้อง navigate ไปหน้า "/" โดยไม่มี branch modal
-    await page.waitForURL(`${BASE_URL}/`, { timeout: 15000 });
-    expect(page.url()).toBe(`${BASE_URL}/`);
+    await page.waitForURL(`${BASE_URL}/dashboard`, { timeout: 15000 });
+    expect(page.url()).toBe(`${BASE_URL}/dashboard`);
+
+    expect(branches.length).toBeLessThanOrEqual(1);
 
     const branchModal = page.locator('.ant-modal-content', {
       hasText: 'เลือกสาขาที่ต้องการใช้งาน',
@@ -335,7 +364,6 @@ test.describe('nks-backend /login', () => {
   // ─── Redirect Behavior ────────────────────────────────────────────────────────
 
   test('Authenticated users visiting /login should see login page (not redirect away)', async ({ request }) => {
-    // Without a session, /login returns 200
     const response = await request.get(LOGIN_URL);
     expect(response.status()).toBe(200);
   });

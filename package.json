@@ -8,7 +8,11 @@
     "test:backend": "playwright test tests/backend.spec.ts",
     "test:headed": "playwright test --headed",
     "test:ui": "playwright test --ui",
-    "report": "playwright show-report"
+    "report": "playwright show-report",
+    "dom:collect": "playwright test --grep \"เก็บ DOM context\"",
+    "dom:collect:headed": "playwright test --grep \"เก็บ DOM context\" --headed",
+    "dom:collect:ui": "playwright test --grep \"เก็บ DOM context\" --ui",
+    "dom:report": "playwright show-report test-results/dom-snapshots"
   },
   "keywords": [
     "e2e",
